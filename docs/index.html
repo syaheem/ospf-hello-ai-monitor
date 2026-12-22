@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>AI-Assisted OSPF Hello Protocol &amp; Neighbor Stability System</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌐</text></svg>" />
   <style>
     :root {
       --bg: #0b1120;
@@ -514,7 +515,38 @@
       document.getElementById('mode-pt-btn').classList.toggle('active', ingestionMode === 'PACKET_TRACER');
 
       const now = Date.now();
-      document.getElementById('neighbors-grid').innerHTML = Object.values(neighbors).map(n => {
+      const grid = document.getElementById('neighbors-grid');
+      Object.values(neighbors).forEach(n => {
+        const safeId = n.id.replace(/\./g, '_');
+        if (!document.getElementById(`card-${safeId}`)) {
+          const card = document.createElement('div');
+          card.className = 'nbr-card';
+          card.id = `card-${safeId}`;
+          card.innerHTML = `
+            <div class="nbr-top">
+              <div><div class="nbr-id">Neighbor <span>${n.id}</span></div><div id="sub-${safeId}" style="font-size:12px; color:var(--muted);"></div></div>
+              <span class="state-tag" id="state-${safeId}"></span>
+            </div>
+            <div class="kpi-grid">
+              <div class="kpi"><label>Stability (NSI)</label><div class="v" id="nsi-${safeId}"></div></div>
+              <div class="kpi"><label>Hello Δt</label><div class="v" id="dt-${safeId}"></div></div>
+              <div class="kpi"><label>Jitter (σ)</label><div class="v" id="jit-${safeId}"></div></div>
+              <div class="kpi"><label>Iso Anomaly</label><div class="v" id="ano-${safeId}"></div></div>
+            </div>
+            <div class="bar-wrap">
+              <div class="bar-meta" id="barmeta-${safeId}"></div>
+              <div class="bar-bg"><div class="bar-fill" id="barfill-${safeId}"></div></div>
+            </div>
+            <div class="ml-box">
+              <div class="ml-head" id="mlhead-${safeId}"></div>
+              <div class="prob-chips" id="probs-${safeId}"></div>
+            </div>
+            <div class="sparkline-wrap"><div class="sparkline-label"><span>Live Stability Trend (NSI %)</span><span>0% – 100%</span></div><div id="spark-${safeId}"></div></div>
+            <button class="btn primary" id="diagbtn-${safeId}" onclick="diagnoseWithGemini('${n.id}')">Run Gemini AI Deep Diagnosis for ${n.id}</button>
+          `;
+          grid.appendChild(card);
+        }
+
         const elapsed = Math.max(0, (now - n.last_hello_time) / 1000);
         const deadRem = Math.max(0, n.dead_interval - elapsed);
         const missed = Math.floor(elapsed / n.hello_interval);
@@ -525,31 +557,30 @@
         const barColor = deadPct > 50 ? '#22c55e' : deadPct > 25 ? '#eab308' : '#ef4444';
         const nsiColor = ml.stability_index >= 75 ? '#22c55e' : ml.stability_index >= 40 ? '#eab308' : '#ef4444';
         const stCls = ml.predicted_class === 'HEALTHY' ? 'st-ok' : (ml.predicted_class === 'CONGESTION_JITTER' ? 'st-warn' : 'st-crit');
-        const probsHtml = Object.entries(ml.class_probabilities).map(([k, v], i) => `<span class="prob-chip ${i===0?'top':''}">${k}: ${v}%</span>`).join('');
-        return `
-          <div class="nbr-card">
-            <div class="nbr-top">
-              <div><div class="nbr-id">Neighbor <span>${n.id}</span></div><div style="font-size:12px; color:var(--muted);">${n.ip} &bull; ${n.interface} &bull; Flaps: ${n.flaps}</div></div>
-              <span class="state-tag ${stCls}">${n.ospf_state}</span>
-            </div>
-            <div class="kpi-grid">
-              <div class="kpi"><label>Stability (NSI)</label><div class="v" style="color:${nsiColor}">${ml.stability_index}%</div></div>
-              <div class="kpi"><label>Hello Δt</label><div class="v">${lastDelta.toFixed(2)}s</div></div>
-              <div class="kpi"><label>Jitter (σ)</label><div class="v">±${jitter.toFixed(3)}s</div></div>
-              <div class="kpi"><label>Iso Anomaly</label><div class="v" style="color:${ml.anomaly_score>0.5?'#ef4444':'#38bdf8'}">${ml.anomaly_score}</div></div>
-            </div>
-            <div class="bar-wrap">
-              <div class="bar-meta"><span>Dead Timer Remaining: <strong style="color:var(--text)">${deadRem.toFixed(1)}s / ${n.dead_interval}s</strong></span><span>Elapsed: ${elapsed.toFixed(1)}s | Missed: ${missed}</span></div>
-              <div class="bar-bg"><div class="bar-fill" style="width:${deadPct}%; background:${barColor};"></div></div>
-            </div>
-            <div class="ml-box">
-              <div class="ml-head"><strong>Random Forest Prediction: <span style="color:var(--accent)">${ml.predicted_class}</span></strong><span style="color:var(--purple); font-weight:700;">${ml.confidence}% conf</span></div>
-              <div class="prob-chips">${probsHtml}</div>
-            </div>
-            <div class="sparkline-wrap"><div class="sparkline-label"><span>Live Stability Trend (NSI %)</span><span>0% – 100%</span></div>${buildSparkline(n.stability_history)}</div>
-            <button class="btn primary" onclick="diagnoseWithGemini('${n.id}')">Run Gemini AI Deep Diagnosis for ${n.id}</button>
-          </div>`;
-      }).join('');
+
+        document.getElementById(`sub-${safeId}`).textContent = `${n.ip} • ${n.interface} • Flaps: ${n.flaps}`;
+        const stEl = document.getElementById(`state-${safeId}`);
+        stEl.className = `state-tag ${stCls}`;
+        stEl.textContent = n.ospf_state;
+
+        const nsiEl = document.getElementById(`nsi-${safeId}`);
+        nsiEl.style.color = nsiColor;
+        nsiEl.textContent = `${ml.stability_index}%`;
+        document.getElementById(`dt-${safeId}`).textContent = `${lastDelta.toFixed(2)}s`;
+        document.getElementById(`jit-${safeId}`).textContent = `±${jitter.toFixed(3)}s`;
+        const anoEl = document.getElementById(`ano-${safeId}`);
+        anoEl.style.color = ml.anomaly_score > 0.5 ? '#ef4444' : '#38bdf8';
+        anoEl.textContent = ml.anomaly_score;
+
+        document.getElementById(`barmeta-${safeId}`).innerHTML = `<span>Dead Timer Remaining: <strong style="color:var(--text)">${deadRem.toFixed(1)}s / ${n.dead_interval}s</strong></span><span>Elapsed: ${elapsed.toFixed(1)}s | Missed: ${missed}</span>`;
+        const bf = document.getElementById(`barfill-${safeId}`);
+        bf.style.width = `${deadPct}%`;
+        bf.style.background = barColor;
+
+        document.getElementById(`mlhead-${safeId}`).innerHTML = `<strong>Random Forest Prediction: <span style="color:var(--accent)">${ml.predicted_class}</span></strong><span style="color:var(--purple); font-weight:700;">${ml.confidence}% conf</span>`;
+        document.getElementById(`probs-${safeId}`).innerHTML = Object.entries(ml.class_probabilities).map(([k, v], i) => `<span class="prob-chip ${i===0?'top':''}">${k}: ${v}%</span>`).join('');
+        document.getElementById(`spark-${safeId}`).innerHTML = buildSparkline(n.stability_history);
+      });
 
       const logBox = document.getElementById('log-box');
       logBox.innerHTML = logs.map(l => `<div>${escapeHtml(l)}</div>`).join('');
@@ -558,7 +589,11 @@
 
     function setScenario(sc) {
       scenario = sc; ingestionMode = 'SIMULATION';
-      if (sc === 'NORMAL') { recordHello('2.2.2.2'); lastSimSend['2.2.2.2'] = Date.now(); }
+      if (sc === 'NORMAL') {
+        neighbors['2.2.2.2'].history_deltas = [10.0, 10.02, 9.98, 10.01, 9.99];
+        recordHello('2.2.2.2');
+        lastSimSend['2.2.2.2'] = Date.now();
+      }
       addLog(`Scenario switched to: ${sc}`);
       tick();
     }
