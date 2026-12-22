@@ -1,0 +1,107 @@
+{
+  "trained_at": "2026-12-05 16:22:59",
+  "dataset_size": 2700,
+  "train_size": 2160,
+  "test_size": 540,
+  "accuracy": 98.7,
+  "weighted_f1": 98.7,
+  "classes": [
+    "HEALTHY",
+    "CONGESTION_JITTER",
+    "PACKET_LOSS_DEGRADING",
+    "ADJACENCY_DOWN",
+    "TIMER_MISMATCH",
+    "MTU_MISMATCH_EXSTART"
+  ],
+  "confusion_matrix": [
+    [
+      90,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      85,
+      5,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      2,
+      88,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      90,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      90,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      90
+    ]
+  ],
+  "feature_importances": {
+    "delta_t": 0.1794,
+    "jitter": 0.1882,
+    "dead_remaining_ratio": 0.1507,
+    "missed_hellos": 0.1245,
+    "timer_mismatch": 0.1474,
+    "exstart_stuck": 0.1603,
+    "flap_rate_5m": 0.0496
+  },
+  "per_class_metrics": {
+    "HEALTHY": {
+      "precision": 100.0,
+      "recall": 100.0,
+      "f1": 100.0
+    },
+    "CONGESTION_JITTER": {
+      "precision": 97.7,
+      "recall": 94.44,
+      "f1": 96.05
+    },
+    "PACKET_LOSS_DEGRADING": {
+      "precision": 94.62,
+      "recall": 97.78,
+      "f1": 96.17
+    },
+    "ADJACENCY_DOWN": {
+      "precision": 100.0,
+      "recall": 100.0,
+      "f1": 100.0
+    },
+    "TIMER_MISMATCH": {
+      "precision": 100.0,
+      "recall": 100.0,
+      "f1": 100.0
+    },
+    "MTU_MISMATCH_EXSTART": {
+      "precision": 100.0,
+      "recall": 100.0,
+      "f1": 100.0
+    }
+  }
+}

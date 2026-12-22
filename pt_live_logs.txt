@@ -1,0 +1,1 @@
+# Append Cisco Packet Tracer `debug ip ospf hello` or `show ip ospf neighbor` lines here

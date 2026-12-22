@@ -1,0 +1,12 @@
+fastapi
+uvicorn
+websockets
+scikit-learn
+numpy
+pandas
+joblib
+requests
+google-genai
+matplotlib
+python-pptx
+python-docx

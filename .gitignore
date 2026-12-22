@@ -1,0 +1,14 @@
+# Secrets & local environment
+.env
+*.env
+
+# Python cache
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Unrelated / archive artifacts
+all-uncensored-ai/
+OSPF_Hello_AI_Package.zip
