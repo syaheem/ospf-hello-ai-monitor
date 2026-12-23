@@ -272,7 +272,7 @@ def predict_ospf_ml(rec: dict):
 print("Cisco Packet Tracer CLI parser & ML inference functions ready!")
 """),
 
-    md_cell("## Step 5: Connect Real Google Gemini AI (`gemini-4-hydrogen` + Fixed Prompt Protocol)\nGet a free API key at [aistudio.google.com/apikey](https://aistudio.google.com/apikey)."),
+    md_cell("## Step 5: Optional Google Gemini AI Setup (Press Enter to Skip for Offline Mode)\nGet a free API key at [aistudio.google.com/apikey](https://aistudio.google.com/apikey), **OR just press Enter** to run 100% offline with our trained ML models + built-in RFC 2328 advisor."),
     code_cell("""
 import os
 from getpass import getpass
@@ -291,14 +291,18 @@ api_key = os.environ.get("GEMINI_API_KEY", "").strip()
 if not api_key:
     try:
         from google.colab import userdata
-        api_key = userdata.get("GEMINI_API_KEY") or ""
+        api_key = (userdata.get("GEMINI_API_KEY") or "").strip()
     except Exception:
         pass
 if not api_key:
-    api_key = getpass("Paste your free Gemini API Key (hidden): ").strip()
+    api_key = getpass("Paste Gemini API Key (or press Enter to run WITHOUT an API key): ").strip()
 
-gemini_client = genai.Client(api_key=api_key)
-print(f"Gemini AI connected successfully using model: {GEMINI_MODEL}")
+if api_key:
+    gemini_client = genai.Client(api_key=api_key)
+    print(f"Gemini AI connected successfully using model: {GEMINI_MODEL}")
+else:
+    gemini_client = None
+    print("No API key entered -> Running in 100% OFFLINE MODE (Trained ML + Built-in RFC 2328 Advisor)!")
 """),
 
     md_cell("## Step 6: Paste Real Cisco Packet Tracer Output & Run Hybrid ML + Gemini Analysis\nReplace `PACKET_TRACER_OUTPUT` below with ANY real output copied from your Packet Tracer router CLI (`R1`), then run this cell!"),
@@ -324,46 +328,75 @@ for rec in parsed_records:
     print(f"  -> Iso Anomaly   : {pred['isolation_anomaly_score']} / 1.00")
     print()
 
-print("=" * 72)
-print("  2. GOOGLE GEMINI AI ROOT-CAUSE DIAGNOSIS & CISCO IOS FIX")
-print("=" * 72)
-prompt = (
-    "Analyze this real Cisco Packet Tracer OSPF capture using our Fixed Intervention Protocol.\\n\\n"
-    f"RAW PACKET TRACER CLI OUTPUT:\\n```\\n{PACKET_TRACER_OUTPUT.strip()}\\n```\\n\\n"
-    f"TRAINED ML PREDICTIONS:\\n```json\\n{json.dumps(ml_outputs, indent=2)}\\n```\\n\\n"
-    "Provide: (1) Root Cause Assessment, (2) OSPF State Machine Impact, "
-    "(3) Exact Cisco IOS Remediation Commands for Packet Tracer, (4) Verification Commands."
-)
-interaction = gemini_client.interactions.create(
-    model=GEMINI_MODEL,
-    system_instruction=SYSTEM_PROMPT,
-    input=prompt,
-    generation_config={"max_output_tokens": 4096},
-)
-last_interaction_id = interaction.id if interaction.status == "completed" else None
-print(f"[Interaction Status: {interaction.status}]\\n")
-print(interaction.output_text)
+OFFLINE_ADVISOR = {
+    "HEALTHY": ("Healthy OSPF adjacency (FULL). Hello/Dead timers match.", "No changes needed. Verify with: show ip ospf neighbor"),
+    "CONGESTION_JITTER": ("Irregular Hello arrival intervals (high jitter), risk of flapping.", "Check link utilization/CPU; verify interface duplex/queueing."),
+    "PACKET_LOSS_DEGRADING": ("Consecutive Hello packets missed; Dead Timer draining toward 0s.", "Check physical cable/port status: show interfaces <if> | no shutdown"),
+    "ADJACENCY_DOWN": ("Dead Timer expired (0s) or link shut down; neighbor declared DOWN.", "Restore link: conf t -> interface <if> -> no shutdown"),
+    "TIMER_MISMATCH": ("RFC 2328 Hello/Dead intervals do not match between neighbors.", "conf t -> interface <if> -> no ip ospf hello-interval -> no ip ospf dead-interval"),
+    "MTU_MISMATCH_EXSTART": ("Hellos pass, but DBD packets fail in EXSTART due to MTU mismatch.", "conf t -> interface <if> -> no ip mtu -> end -> clear ip ospf process"),
+}
+
+if gemini_client is not None:
+    print("=" * 72)
+    print("  2. GOOGLE GEMINI AI ROOT-CAUSE DIAGNOSIS & CISCO IOS FIX")
+    print("=" * 72)
+    prompt = (
+        "Analyze this real Cisco Packet Tracer OSPF capture using our Fixed Intervention Protocol.\\n\\n"
+        f"RAW PACKET TRACER CLI OUTPUT:\\n```\\n{PACKET_TRACER_OUTPUT.strip()}\\n```\\n\\n"
+        f"TRAINED ML PREDICTIONS:\\n```json\\n{json.dumps(ml_outputs, indent=2)}\\n```\\n\\n"
+        "Provide: (1) Root Cause Assessment, (2) OSPF State Machine Impact, "
+        "(3) Exact Cisco IOS Remediation Commands for Packet Tracer, (4) Verification Commands."
+    )
+    interaction = gemini_client.interactions.create(
+        model=GEMINI_MODEL,
+        system_instruction=SYSTEM_PROMPT,
+        input=prompt,
+        generation_config={"max_output_tokens": 4096},
+    )
+    last_interaction_id = interaction.id if interaction.status == "completed" else None
+    print(f"[Interaction Status: {interaction.status}]\\n")
+    print(interaction.output_text)
+else:
+    last_interaction_id = None
+    print("=" * 72)
+    print("  2. OFFLINE RFC 2328 DIAGNOSIS & CISCO IOS FIX (No API Key Mode)")
+    print("=" * 72)
+    for item in ml_outputs:
+        rec, pred = item["neighbor"], item["ml_prediction"]
+        cls = pred["predicted_class"]
+        cause, fix = OFFLINE_ADVISOR.get(cls, ("Unknown state", "Run: show ip ospf neighbor"))
+        print(f"Neighbor {rec['router_id']} ({rec['interface']}) -> {cls} ({pred['confidence_pct']}% conf)")
+        print(f"  Root Cause : {cause}")
+        print(f"  Cisco Fix  : {fix.replace('<if>', rec['interface'])}")
+        print("  Verify     : show ip ospf neighbor  |  ping / tracert\\n")
 """),
 
     md_cell("## Step 7: Interactive Follow-Up Questions (Stateful Gemini OSPF Copilot)\nRun this cell to ask follow-up questions during your live presentation or Q&A!"),
     code_cell("""
 question = "Why did neighbor 2.2.2.2 get stuck in EXSTART instead of going DOWN, and what happens to PC1 tracert 192.168.20.10?"
 
-kwargs = {
-    "model": GEMINI_MODEL,
-    "system_instruction": SYSTEM_PROMPT,
-    "input": question,
-    "generation_config": {"max_output_tokens": 4096},
-}
-if last_interaction_id:
-    kwargs["previous_interaction_id"] = last_interaction_id
-else:
-    kwargs["input"] = f"Context (Packet Tracer capture):\\n{PACKET_TRACER_OUTPUT.strip()}\\n\\nQuestion: {question}"
+if gemini_client is not None:
+    kwargs = {
+        "model": GEMINI_MODEL,
+        "system_instruction": SYSTEM_PROMPT,
+        "input": question,
+        "generation_config": {"max_output_tokens": 4096},
+    }
+    if last_interaction_id:
+        kwargs["previous_interaction_id"] = last_interaction_id
+    else:
+        kwargs["input"] = f"Context (Packet Tracer capture):\\n{PACKET_TRACER_OUTPUT.strip()}\\n\\nQuestion: {question}"
 
-followup = gemini_client.interactions.create(**kwargs)
-if followup.status == "completed":
-    last_interaction_id = followup.id
-print(followup.output_text)
+    followup = gemini_client.interactions.create(**kwargs)
+    if followup.status == "completed":
+        last_interaction_id = followup.id
+    print(followup.output_text)
+else:
+    print("[Offline Mode - No Gemini API Key]")
+    print("Hello packets are small so R1 and R2 still exchange Hellos (staying out of DOWN),")
+    print("but Database Description (DBD) packets fail MTU checks in EXSTART.")
+    print("In a triangle topology, OSPF reroutes PC1 -> PC2 traffic through backup router R3 (10.0.13.2).")
 """),
 ]
 
