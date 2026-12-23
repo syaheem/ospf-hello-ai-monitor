@@ -132,7 +132,7 @@ def parse_cisco_ospf_output(raw_text: str) -> List[Dict[str, Any]]:
     # 1. Parse `show ip ospf neighbor` table rows
     # Example: 2.2.2.2   1   FULL/BDR   00:00:36   192.168.10.2   GigabitEthernet0/0/0
     nbr_row_re = re.compile(
-        r"^\s*(\d{1,3}(?:\.\d{1,3}){3})\s+(\d+)\s+([A-Z0-9\-]+(?:/[A-Z\-]+)?)\s+"
+        r"^\s*(\d{1,3}(?:\.\d{1,3}){3})\s+(\d+)\s+([A-Z0-9\-]+(?:\s*/\s*[A-Z\-]+)?)\s+"
         r"(\d{2}:\d{2}:\d{2})\s+(\d{1,3}(?:\.\d{1,3}){3})\s+(\S+)",
         re.IGNORECASE,
     )

@@ -660,7 +660,7 @@
       let count = 0;
       const lastTs = {};
       let mismatchIp = null;
-      const nbrRe = /^\s*(\d+(?:\.\d+){3})\s+(\d+)\s+([A-Z0-9\-]+(?:\/[A-Z\-]+)?)\s+(\d{2}:\d{2}:\d{2})\s+(\d+(?:\.\d+){3})\s+(\S+)/i;
+      const nbrRe = /^\s*(\d+(?:\.\d+){3})\s+(\d+)\s+([A-Z0-9\-]+(?:\s*\/\s*[A-Z\-]+)?)\s+(\d{2}:\d{2}:\d{2})\s+(\d+(?:\.\d+){3})\s+(\S+)/i;
       const helloRe = /OSPF:\s*Rcv hello from\s+(\d+(?:\.\d+){3})\s+area\s+\S+\s+from\s+(\S+)(?:\s+(\d+(?:\.\d+){3}))?/i;
       const misIpRe = /Mismatched hello parameters from\s+(\d+(?:\.\d+){3})/i;
       const misValRe = /Dead\s+R\s+(\d+)\s+C\s+(\d+),?\s*Hello\s+R\s+(\d+)\s+C\s+(\d+)/i;
