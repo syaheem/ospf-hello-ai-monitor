@@ -605,8 +605,60 @@
       btn.classList.add('active');
     }
 
+    const OFFLINE_ADVISOR = {
+      HEALTHY: {
+        cause: 'Healthy OSPF adjacency (FULL). Hello (10s) and Dead (40s) intervals match per RFC 2328.',
+        impact: 'LSDB synchronized; shortest-path routing is stable with zero SPF churn.',
+        fix: 'No remediation required.',
+        verify: 'show ip ospf neighbor\nping <target-ip>'
+      },
+      CONGESTION_JITTER: {
+        cause: 'Elevated Hello inter-arrival jitter (control-plane load or link congestion).',
+        impact: 'Adjacency remains FULL, but sustained jitter risks missing Hellos and triggering a flap.',
+        fix: 'interface <if>\n no shutdown\n! Check interface queue drops & CPU utilization',
+        verify: 'show processes cpu\nshow interfaces <if>'
+      },
+      PACKET_LOSS_DEGRADING: {
+        cause: 'Consecutive OSPF Hello packets missed; 40s Dead Timer is actively draining.',
+        impact: 'If 4 consecutive Hellos are lost (Dead Timer = 0s), OSPF will tear down adjacency (FULL -> DOWN) and flood LSAs.',
+        fix: 'configure terminal\ninterface <if>\n no shutdown\nend',
+        verify: 'show ip ospf neighbor\nshow interfaces <if>'
+      },
+      ADJACENCY_DOWN: {
+        cause: 'RouterDeadInterval expired (0.0s) or transit interface shut down.',
+        impact: 'Neighbor is DOWN; OSPF triggers SPF recalculation and reroutes traffic via backup paths (e.g., R3).',
+        fix: 'configure terminal\ninterface <if>\n no shutdown\nend',
+        verify: 'show ip ospf neighbor\nshow ip route ospf\ntracert <target-ip>'
+      },
+      TIMER_MISMATCH: {
+        cause: 'RFC 2328 Section 10.5 Hello/Dead interval mismatch (e.g., remote 5s/20s vs. local 10s/40s).',
+        impact: 'Incoming Hellos are discarded before validation; neighbor cannot reach FULL or drops to DOWN.',
+        fix: 'configure terminal\ninterface <if>\n no ip ospf hello-interval\n no ip ospf dead-interval\nend',
+        verify: 'show ip ospf interface <if>\nshow ip ospf neighbor'
+      },
+      MTU_MISMATCH_EXSTART: {
+        cause: 'Interface MTU mismatch during Database Description (DBD) exchange in EXSTART.',
+        impact: 'Small Hello packets pass, but larger DBD packets fail MTU check—neighbor stalls indefinitely in EXSTART.',
+        fix: 'configure terminal\ninterface <if>\n no ip mtu\nend\nclear ip ospf process',
+        verify: 'show ip ospf neighbor\nshow interfaces <if> | include MTU'
+      }
+    };
+
+    function offlineDiagnose(nbr, extraRaw = '') {
+      const ml = nbr.ml || { predicted_class: 'HEALTHY', confidence: 99, anomaly_score: 0.05, stability_index: 100 };
+      const adv = OFFLINE_ADVISOR[ml.predicted_class] || OFFLINE_ADVISOR.HEALTHY;
+      const iface = nbr.interface || 'Serial0/0/0';
+      return `[OFFLINE AI ADVISOR — No API Key Required | Model: Random Forest (${ml.confidence}% conf)]\n\n` +
+        `Neighbor: ${nbr.id} (${nbr.ip} on ${iface}) | State: ${nbr.ospf_state}\n` +
+        `Stability (NSI): ${ml.stability_index}% | Iso Anomaly: ${ml.anomaly_score}\n\n` +
+        `1. Root Cause Assessment (${ml.predicted_class}):\n   ${adv.cause}\n\n` +
+        `2. OSPF State Machine Impact:\n   ${adv.impact}\n\n` +
+        `3. Cisco IOS Remediation Commands:\n${adv.fix.replace(/<if>/g, iface)}\n\n` +
+        `4. Verification Commands (Packet Tracer CLI):\n${adv.verify.replace(/<if>/g, iface)}`;
+    }
+
     async function callGemini(inputText, prevId = null) {
-      if (!geminiKey) throw new Error('Gemini API key not set. Open Tab 3 (Gemini AI Copilot) and paste your free key from aistudio.google.com/apikey.');
+      if (!geminiKey) return null;
       const body = {
         model: GEMINI_MODEL,
         system_instruction: SYSTEM_PROMPT,
@@ -636,10 +688,14 @@
       body.textContent = `Calling Gemini AI (${GEMINI_MODEL}) with live telemetry...`;
       panel.scrollIntoView({ behavior: 'smooth' });
       try {
+        if (!geminiKey) {
+          body.textContent = offlineDiagnose(neighbors[rid]);
+          return;
+        }
         const prompt = `Diagnose OSPF neighbor ${rid}:\nTELEMETRY:\n${JSON.stringify(neighbors[rid], null, 2)}\nRECENT LOGS:\n${logs.slice(-10).join('\n')}`;
         const res = await callGemini(prompt);
         body.textContent = res.text;
-      } catch (e) { body.textContent = 'Error: ' + e.message; }
+      } catch (e) { body.textContent = offlineDiagnose(neighbors[rid]) + `\n\n[Note: Gemini API unavailable (${e.message}) — showed Offline ML Advisor above.]`; }
     }
 
     function fillSample(kind) {
@@ -709,11 +765,19 @@
       tick();
       let msg = `Parsed ${count} Cisco IOS OSPF event(s) and updated Live ML Monitor.\n`;
       if (runGemini) {
-        box.textContent = msg + '\nCalling Gemini AI...';
-        try {
-          const res = await callGemini(`Analyze this Packet Tracer CLI capture:\n\`\`\`\n${raw}\n\`\`\`\nLIVE NEIGHBORS:\n${JSON.stringify(neighbors, null, 2)}`);
-          msg += '\n--- GEMINI AI ANALYSIS ---\n' + res.text;
-        } catch (e) { msg += '\nGemini Error: ' + e.message; }
+        if (!geminiKey) {
+          msg += '\n--- BUILT-IN AI ANALYSIS (No API Key Mode) ---\n' +
+            Object.values(neighbors).map(n => offlineDiagnose(n, raw)).join('\n\n' + '-'.repeat(60) + '\n\n');
+        } else {
+          box.textContent = msg + '\nCalling Gemini AI...';
+          try {
+            const res = await callGemini(`Analyze this Packet Tracer CLI capture:\n\`\`\`\n${raw}\n\`\`\`\nLIVE NEIGHBORS:\n${JSON.stringify(neighbors, null, 2)}`);
+            msg += '\n--- GEMINI AI ANALYSIS ---\n' + res.text;
+          } catch (e) {
+            msg += '\n--- BUILT-IN AI ANALYSIS (Fallback) ---\n' +
+              Object.values(neighbors).map(n => offlineDiagnose(n, raw)).join('\n\n' + '-'.repeat(60) + '\n\n');
+          }
+        }
       }
       box.textContent = msg;
     }
@@ -744,6 +808,11 @@
       inp.value = ''; appendChat('user', text);
       btn.disabled = true; btn.textContent = 'Thinking...';
       try {
+        if (!geminiKey) {
+          const summary = Object.values(neighbors).map(n => offlineDiagnose(n)).join('\n\n' + '-'.repeat(50) + '\n\n');
+          appendChat('ai', summary);
+          return;
+        }
         const prompt = `[LIVE SNAPSHOT | Mode: ${ingestionMode} | Scenario: ${scenario}]\n${JSON.stringify(Object.values(neighbors), null, 2)}\n\nUSER QUESTION: ${text}`;
         const res = await callGemini(prompt, lastInteractionId);
         if (res.status === 'completed') lastInteractionId = res.id;
